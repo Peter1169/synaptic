@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 #include "../common/rsources.h"
 #include "../common/rsource_deb822.h"
+#include <apt-pkg/configuration.h>
 #include <apt-pkg/error.h>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
+#include <cstdlib>
+#include <sys/stat.h>
 #include <unistd.h>
 
 int main(int argc, char **argv) {
@@ -215,6 +218,51 @@ TEST_F(Deb822Test, SourcesListIntegration) {
 
     // Clean up
     remove(newFile.c_str());
+}
+
+TEST_F(Deb822Test, ReadSourcesDoesNotDuplicateDeb822SourceParts) {
+    char tmpdir[] = "/tmp/synaptic_sources_XXXXXX";
+    ASSERT_TRUE(mkdtemp(tmpdir) != NULL);
+
+    std::string sourceParts = std::string(tmpdir) + "/sources.list.d/";
+    ASSERT_EQ(mkdir(sourceParts.c_str(), 0700), 0);
+
+    std::string sourceFile = sourceParts + "debian.sources";
+    std::ofstream ofs(sourceFile.c_str());
+    ASSERT_TRUE(ofs.is_open());
+    ofs << "Types: deb\n"
+        << "URIs: http://deb.debian.org/debian\n"
+        << "Suites: trixie\n"
+        << "Components: main\n\n";
+    ofs.close();
+
+    std::string oldSourceParts = _config->Find("Dir::Etc::sourceparts");
+    std::string oldSourceList = _config->Find("Dir::Etc::sourcelist");
+    std::string oldSourceListD = _config->Find("Dir::Etc::sourcelist.d");
+
+    _config->Set("Dir::Etc::sourceparts", sourceParts);
+    _config->Set("Dir::Etc::sourcelist", std::string(tmpdir) + "/missing.list");
+    _config->Set("Dir::Etc::sourcelist.d", sourceParts);
+
+    SourcesList sources;
+    ASSERT_TRUE(sources.ReadSources());
+
+    size_t deb822Records = 0;
+    for (std::list<SourcesList::SourceRecord *>::const_iterator it = sources.SourceRecords.begin();
+         it != sources.SourceRecords.end(); ++it) {
+        if ((*it)->Type & SourcesList::Deb822) {
+            deb822Records++;
+        }
+    }
+    EXPECT_EQ(deb822Records, 1u);
+
+    _config->Set("Dir::Etc::sourceparts", oldSourceParts);
+    _config->Set("Dir::Etc::sourcelist", oldSourceList);
+    _config->Set("Dir::Etc::sourcelist.d", oldSourceListD);
+
+    remove(sourceFile.c_str());
+    rmdir(sourceParts.c_str());
+    rmdir(tmpdir);
 }
 
 TEST_F(Deb822Test, ParseAdditionalFields) {

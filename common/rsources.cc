@@ -215,16 +215,6 @@ bool SourcesList::ReadSources()
 {
    bool Res = true;
 
-   // Use config or fallback to /etc/apt/sources.list.d/
-   string Deb822Parts = _config->FindDir("Dir::Etc::sourcelist.d");
-   if (Deb822Parts.empty() || Deb822Parts == "/")
-      Deb822Parts = "/etc/apt/sources.list.d/";
-
-   if (FileExists(Deb822Parts) == true) {
-      Res &= ReadDeb822SourceDir(Deb822Parts);
-   }
-
-   // Then read Deb822 format sources from sourceparts as well
    string Parts = _config->FindDir("Dir::Etc::sourceparts");
    if (FileExists(Parts) == true) {
       Res &= ReadDeb822SourceDir(Parts);
